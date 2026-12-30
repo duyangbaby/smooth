@@ -88,19 +88,30 @@ impl App {
     fn at_desks(&mut self, done: impl FnOnce() -> bool) {
         self.close(false);
         // Full-screen MSTSC can redirect even synthetic Windows shortcuts to the remote PC.
-        if let Some(screen) = self.screens.iter().find(|s| s.rdp && !self.run.hands_off) {
-            win::focus(screen.input);
-            if wins::foreground() != screen.input {
-                return;
+        if !self.run.hands_off {
+            let front = wins::foreground();
+            let front_is_rdp = self.st.wins.iter().any(|w| w.hwnd == front && std::path::Path::new(&w.exe).file_name().is_some_and(|name| name.eq_ignore_ascii_case("mstsc.exe")));
+            if front_is_rdp {
+                if let Some(screen) = self.screens.iter().find(|s| s.rdp) {
+                    if !win::focus_for_desk(screen.input) {
+                        return;
+                    }
+                }
             }
         }
         if !self.run.hands_off && !done() {
             self.say(tr("Virtual desktops"), tr("That did not work"));
         }
     }
-    /// Each notch is applied immediately. Windows handles the first and last desktop.
+    /// One desktop step per wheel gesture tick, with a short same-direction cooldown so rapid spins don't overshoot.
     pub fn next_desk(&mut self, by: isize) {
         if by == 0 || self.run.hands_off {
+            return;
+        }
+        let dir = by.signum();
+        let now = std::time::Instant::now();
+        if matches!(self.desk_wheel_at, Some((at, was)) if was == dir && now.saturating_duration_since(at) < std::time::Duration::from_millis(280)) {
+            self.later(Tick::DeskHold, 1500);
             return;
         }
         let (x, y) = self.pointer();
@@ -114,13 +125,19 @@ impl App {
             };
             win::follow_wheel(area);
             self.revealed = Some(monitor);
-            self.shown.desk_label = Some(monitor);
         }
         self.cancel(Tick::Tip);
         self.later(Tick::DeskHold, 1500);
         self.after(Tick::DeskRefresh, 50);
         self.aside();
-        self.at_desks(|| (0..by.unsigned_abs()).all(|_| desks::go(by.signum())));
+        let mut ran = false;
+        self.at_desks(|| {
+            ran = true;
+            desks::go(dir)
+        });
+        if ran {
+            self.desk_wheel_at = Some((now, dir));
+        }
     }
     pub fn act(&mut self, a: Act, at: At) {
         // A menu is gone once something was chosen from it.

@@ -345,6 +345,7 @@ pub struct App {
     pub revealed: Option<isize>,
     rdp_monitor: Option<isize>,
     pub rdp_crossing: Option<Instant>,
+    pub desk_wheel_at: Option<(Instant, isize)>,
     pub game: bool,
     /// Windows is in Xbox mode, which has no place for a taskbar.
     xbox: bool,
@@ -533,6 +534,7 @@ impl App {
             revealed: None,
             rdp_monitor: None,
             rdp_crossing: None,
+            desk_wheel_at: None,
             game: false,
             xbox: false,
             explorer: taskbar::main_bar(),
@@ -1038,8 +1040,6 @@ impl App {
             }
             Tick::DeskHold => {
                 win::release_wheel();
-                self.shown.desk_label = None;
-                self.dirty |= topic::VIEW;
                 self.look_around();
             }
             Tick::DeskRefresh => {
@@ -2592,14 +2592,14 @@ impl App {
             let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
             let side = Side::of(Scene {
                 away,
-                revealed: self.revealed == Some(id) || self.shown.desk_label == Some(id),
+                revealed: self.revealed == Some(id),
                 used: called || panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || s.card(&self.st).is_some() || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 news: pointed || shot || self.news(id, full),
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
-                let motion = if self.shown.desk_label == Some(id) { Motion { reduced: true, ..self.motion } } else { self.motion };
+                let motion = if self.waiting(Tick::DeskHold) { Motion { reduced: true, ..self.motion } } else { self.motion };
                 self.screens[n].step_aside(&self.st, motion, side, from);
                 self.dirty |= topic::CLOCK;
             }

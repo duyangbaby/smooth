@@ -671,6 +671,32 @@ pub fn focus(h: isize) {
         let _ = SetFocus(Some(hwnd(h)));
     }
 }
+/// Take the keyboard temporarily away from a fullscreen RDP client so desktop shortcuts stay local.
+pub fn focus_for_desk(h: isize) -> bool {
+    unsafe {
+        let hw = hwnd(h);
+        if GetForegroundWindow() == hw {
+            return true;
+        }
+        let style = GetWindowLongW(hw, GWL_EXSTYLE);
+        let no_act = style as u32 & WS_EX_NOACTIVATE.0 != 0;
+        if no_act {
+            SetWindowLongW(hw, GWL_EXSTYLE, style & !(WS_EX_NOACTIVATE.0 as i32));
+        }
+        smooth_platform::util::foreground(hw);
+        if GetForegroundWindow() != hw {
+            SwitchToThisWindow(hw, true);
+        }
+        let ok = GetForegroundWindow() == hw;
+        if ok {
+            let _ = SetFocus(Some(hw));
+        }
+        if no_act {
+            SetWindowLongW(hw, GWL_EXSTYLE, style);
+        }
+        ok
+    }
+}
 #[implement(IFrameworkInputPaneHandler)]
 struct Pane(isize);
 impl IFrameworkInputPaneHandler_Impl for Pane_Impl {

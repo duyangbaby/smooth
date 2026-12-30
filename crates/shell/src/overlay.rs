@@ -180,8 +180,6 @@ impl Side {
 
 #[derive(Default, Clone)]
 pub struct Shown {
-    /// The current desktop's name above the indicator during a wheel gesture.
-    pub desk_label: Option<isize>,
     pub panel: Option<Panel>,
     pub menu: Option<Panel>,
     pub tip: Option<Panel>,
@@ -753,14 +751,6 @@ impl Overlay {
         }
         let popover = floating(&panel, false);
         let grows = if popover.as_ref().is_some_and(|p| centred(st, &p.what)) { (0.5, 0.5) } else { grow };
-        // Tip surfaces are outside the input mask, so the label cannot block scrolling.
-        let tip = tip.or_else(|| {
-            if shown.desk_label != Some(self.m.id) || panel.is_some() || menu.is_some() {
-                return None;
-            }
-            let from = self.surface(Slot::Bar(Island::Desktops))?.rect;
-            Some(Panel { what: What::Tip(views::bar::desk_name(st, st.desks.shown)), monitor: self.m.id, from })
-        });
         let slots = [
             (&mut self.pop, popover, grows),
             (&mut self.sheet, sheet, if at_bar { grow } else { (0.5, 0.5) }),

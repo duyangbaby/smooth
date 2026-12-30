@@ -212,6 +212,16 @@ pub fn steam_shortcuts<'a>(apps: impl Iterator<Item = (&'a str, &'a str)>, games
 /// Finds the installed app a window belongs to. `apps` are `(id, program behind the shortcut)`.
 pub fn match_app(aumid: &str, exe: &str, apps: &[(&str, &str)]) -> Option<usize> {
     let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
+    // A desktop program started by a packaged launcher can inherit the launcher's identity.
+    // Only override it when a single shortcut names the exact executable.
+    if aumid.contains('!') && !exe.is_empty() {
+        let mut exact = apps.iter().enumerate().filter(|(_, app)| same(app.1, exe));
+        if let Some((i, app)) = exact.next() {
+            if !app.0.contains('!') && exact.next().is_none() {
+                return Some(i);
+            }
+        }
+    }
     if !aumid.is_empty() {
         if let Some(i) = apps.iter().position(|a| same(a.0, aumid)) {
             return Some(i);
@@ -756,6 +766,13 @@ mod tests {
         assert_eq!([1, 2, 3].map(|active| playing("Northern Lights", &all, active)), [Some(2), Some(2), Some(3)]);
         assert_eq!([1, 3].map(|active| playing("In another tab", &all, active)), [Some(1), Some(3)]);
         assert_eq!((playing(" ", &all, 9), playing("Northern Lights", &[], 1)), (Some(1), None));
+    }
+    #[test]
+    fn a_desktop_program_can_inherit_its_launchers_package_id() {
+        let launcher = "OpenAI.Codex_2p2nqsd0c76g0!App";
+        let apps = [(launcher, ""), ("electron.app.Antigravity", r"C:\Apps\Antigravity.exe")];
+        assert_eq!(match_window(launcher, r"C:\Apps\antigravity.exe", "", "", &apps, &[]), Some(1));
+        assert_eq!(match_window(launcher, r"C:\Apps\Codex.exe", "", "", &apps, &[]), Some(0));
     }
     #[test]
     fn whose_window() {

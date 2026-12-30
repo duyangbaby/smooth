@@ -28,6 +28,11 @@ static VEIL: AtomicBool = AtomicBool::new(false);
 static LEVEL: AtomicU8 = AtomicU8::new(50);
 static VOLUME_ENDS: AtomicBool = AtomicBool::new(false);
 static TOLD: Mutex<Option<Instant>> = Mutex::new(None);
+static DESKTOP: Mutex<Option<Instant>> = Mutex::new(None);
+
+pub(crate) fn desktop_switch() {
+    *DESKTOP.lock().unwrap() = Some(Instant::now());
+}
 thread_local! {
     static POST: RefCell<Option<Post<u8>>> = const { RefCell::new(None) };
     static TIMER: Cell<usize> = const { Cell::new(0) };
@@ -142,7 +147,9 @@ fn about(h: HWND) -> bool {
     };
     let ago = |t: Option<Instant>| t.map(|t| t.elapsed());
     let ends = matches!(LEVEL.load(Relaxed), 0 | 100) && !VOLUME_ENDS.load(Relaxed);
-    brightness(ago(*TOLD.lock().unwrap()), ago(TAKEN.get()), ends, ((r.right - r.left) as f32 / k, (r.bottom - r.top) as f32 / k))
+    let switching = DESKTOP.lock().unwrap().is_some_and(|at| at.elapsed() < smooth_core::bubble::GOES_ON);
+    let size = ((r.right - r.left) as f32 / k, (r.bottom - r.top) as f32 / k);
+    brightness(ago(*TOLD.lock().unwrap()), ago(TAKEN.get()), ends, size, switching)
 }
 /// The pill says it. Closed, the window opens anew with the next key, and that can be heard.
 fn take(h: Option<HWND>) {

@@ -96,12 +96,15 @@ pub fn watch(post: Post<Desks>) -> Option<Watch> {
         if RegOpenKeyExW(HKEY_CURRENT_USER, &HSTRING::from(PLACE), None, KEY_NOTIFY, &mut key).is_err() {
             return;
         }
-        let mut last = None;
+        let mut last: Option<Desks> = None;
         loop {
             // Before looking, or what changes in between would be missed.
             let armed = RegNotifyChangeKeyValue(key, true, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, Some(changed.0), true).is_ok();
             let now = read();
             if last.as_ref() != Some(&now) {
+                if last.as_ref().is_some_and(|d| d.all.get(d.shown).map(|x| &x.id) != now.all.get(now.shown).map(|x| &x.id)) {
+                    crate::indicator::desktop_switch();
+                }
                 last = Some(now.clone());
                 post(now);
             }
@@ -116,7 +119,10 @@ pub fn watch(post: Post<Desks>) -> Option<Watch> {
 
 /// So many further to the right, or to the left if it is less than 0. `false` if Windows does not take it.
 pub fn go(by: isize) -> bool {
-    let step = move || shortcut(&[VK_LCONTROL, VK_LWIN], if by > 0 { VK_RIGHT } else { VK_LEFT });
+    let step = move || {
+        crate::indicator::desktop_switch();
+        shortcut(&[VK_LCONTROL, VK_LWIN], if by > 0 { VK_RIGHT } else { VK_LEFT })
+    };
     if by == 0 || !step() {
         return by == 0;
     }

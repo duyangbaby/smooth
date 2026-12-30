@@ -39,26 +39,35 @@ impl Bubble {
 /// Whether the window that has just opened, and that nobody can see yet, is about the brightness, so that the pill says it. A
 /// brightness that changes by itself has no window. `told`: how long ago it has changed, `taken`: how long ago the pill last
 /// said so, `ends`: it can go no further. `size` is that of the window at 100 % scaling.
-pub fn brightness(told: Option<Duration>, taken: Option<Duration>, ends: bool, size: (f32, f32)) -> bool {
+pub fn brightness(told: Option<Duration>, taken: Option<Duration>, ends: bool, size: (f32, f32), switching: bool) -> bool {
     let within = |t: Option<Duration>, d| t.is_some_and(|t| t <= d);
     // With a slider and nothing else. Of a key at one of the two ends nothing is heard, but the window is there.
     let slider = (160.0..=220.0).contains(&size.0) && (55.0..=67.0).contains(&size.1);
-    within(told, TOGETHER) || slider && (ends || within(taken, GOES_ON))
+    // The desktop name can have the same size as a slider. Require a real change during a switch.
+    within(told, TOGETHER) || !switching && slider && (ends || within(taken, GOES_ON))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
+    fn desktop_popup_at_full_brightness() {
+        let slider = (192.0, 61.0);
+        assert!(!brightness(None, None, true, slider, true));
+        assert!(!brightness(None, Some(Duration::from_millis(900)), false, slider, true));
+        assert!(brightness(Some(Duration::from_millis(20)), None, true, slider, true));
+    }
+
+    #[test]
     fn only_the_brightness_stays_unseen() {
         let (slider, other) = ((192.0, 61.0), (260.0, 61.0));
         let ago = |ms| Some(Duration::from_millis(ms));
-        assert!(brightness(ago(20), None, false, slider));
-        assert!(brightness(ago(5000), None, true, slider), "a key at the end");
-        assert!(brightness(ago(900), ago(900), false, slider), "one after the other");
-        assert!(!brightness(ago(5000), ago(5000), false, slider), "the volume");
+        assert!(brightness(ago(20), None, false, slider, false));
+        assert!(brightness(ago(5000), None, true, slider, false), "a key at the end");
+        assert!(brightness(ago(900), ago(900), false, slider, false), "one after the other");
+        assert!(!brightness(ago(5000), ago(5000), false, slider, false), "the volume");
         for ends in [true, false] {
-            assert!(!brightness(None, None, ends, other), "flight mode");
+            assert!(!brightness(None, None, ends, other, false), "flight mode");
         }
     }
     fn at(start: Instant, ms: u64) -> Instant {

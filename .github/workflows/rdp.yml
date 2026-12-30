@@ -1,0 +1,69 @@
+name: Smooth RDP
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 2 * * 1'
+  push:
+    branches: [rdp-bottom-edge]
+
+permissions:
+  contents: read
+
+concurrency: smooth-rdp
+
+jobs:
+  build:
+    if: github.repository == 'duyangbaby/smooth' && github.ref == 'refs/heads/rdp-bottom-edge'
+    runs-on: windows-latest
+    outputs:
+      upstream: ${{ steps.sync.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge the latest stable release
+        if: github.event_name != 'push'
+        id: sync
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=$(gh api repos/fursonek/smooth/releases/latest --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git fetch --no-tags https://github.com/fursonek/smooth.git "refs/tags/$tag"
+          if ! git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            git merge --no-commit --no-ff FETCH_HEAD
+            echo "upstream=$(git rev-parse 'FETCH_HEAD^{commit}')" >> "$GITHUB_OUTPUT"
+          fi
+      - if: github.event_name != 'schedule' || steps.sync.outputs.upstream
+        run: cargo test --workspace --locked
+      - if: github.event_name != 'schedule' || steps.sync.outputs.upstream
+        run: cargo build --release --locked -p smooth-shell
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'schedule' || steps.sync.outputs.upstream
+        with:
+          name: smooth-rdp-x64
+          path: target/release/smooth.exe
+          if-no-files-found: error
+
+  update:
+    needs: build
+    if: needs.build.outputs.upstream
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Merge the tested revision
+        env:
+          UPSTREAM: ${{ needs.build.outputs.upstream }}
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git fetch --no-tags https://github.com/fursonek/smooth.git "$UPSTREAM"
+          git merge --no-edit --no-ff FETCH_HEAD
+          git push origin HEAD:rdp-bottom-edge

@@ -98,15 +98,9 @@ impl App {
             self.say(tr("Virtual desktops"), tr("That did not work"));
         }
     }
-    /// So many desktops further, but not past the last or the first one.
+    /// Each notch is applied immediately. Windows handles the first and last desktop.
     pub fn next_desk(&mut self, by: isize) {
         if by == 0 || self.run.hands_off {
-            return;
-        }
-        let now = self.st.desks.shown;
-        let base = self.desk_trip.map_or(now, |(_, goal)| goal);
-        let goal = base.saturating_add_signed(by).min(self.st.desks.all.len().saturating_sub(1));
-        if goal == now && self.desk_trip.is_none() && !self.waiting(Tick::DeskHold) {
             return;
         }
         let (x, y) = self.pointer();
@@ -120,32 +114,13 @@ impl App {
             };
             win::follow_wheel(area);
             self.revealed = Some(monitor);
-            screen.raise();
+            self.shown.desk_label = Some(monitor);
         }
         self.cancel(Tick::Tip);
         self.later(Tick::DeskHold, 1500);
         self.after(Tick::DeskRefresh, 50);
         self.aside();
-        if let Some((_, target)) = &mut self.desk_trip {
-            *target = goal;
-        } else if goal != now {
-            self.step_desk(goal);
-        }
-    }
-    fn step_desk(&mut self, goal: usize) {
-        let now = self.st.desks.shown;
-        self.desk_trip = Some((now, goal));
-        self.at_desks(|| desks::go(if goal > now { 1 } else { -1 }));
-    }
-    pub fn continue_desks(&mut self) {
-        let Some((from, goal)) = self.desk_trip else { return };
-        let now = self.st.desks.shown;
-        if now != from {
-            self.desk_trip = None;
-            if goal != now && goal < self.st.desks.all.len() {
-                self.step_desk(goal);
-            }
-        }
+        self.at_desks(|| (0..by.unsigned_abs()).all(|_| desks::go(by.signum())));
     }
     pub fn act(&mut self, a: Act, at: At) {
         // A menu is gone once something was chosen from it.
@@ -329,8 +304,11 @@ impl App {
                 wins::activate(h);
             }
             Act::ShowDesktop => self.show_desktop(),
-            Act::Desktop(n) if n == self.st.desks.shown && self.desk_trip.is_none() => self.at_desks(desks::task_view),
-            Act::Desktop(n) => self.next_desk(n as isize - self.desk_trip.map_or(self.st.desks.shown, |(_, goal)| goal) as isize),
+            Act::Desktop(n) if n == self.st.desks.shown => self.at_desks(desks::task_view),
+            Act::Desktop(n) => {
+                let by = n as isize - self.st.desks.shown as isize;
+                self.at_desks(|| desks::go(by));
+            }
             Act::NewDesktop => self.at_desks(desks::add),
             Act::CloseDesktop => self.at_desks(desks::close),
             Act::TaskView => self.at_desks(desks::task_view),

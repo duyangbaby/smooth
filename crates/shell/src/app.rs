@@ -345,8 +345,6 @@ pub struct App {
     pub revealed: Option<isize>,
     rdp_monitor: Option<isize>,
     pub rdp_crossing: Option<Instant>,
-    /// Desktop we sent a step from and the target of the entire wheel gesture.
-    pub desk_trip: Option<(usize, usize)>,
     pub game: bool,
     /// Windows is in Xbox mode, which has no place for a taskbar.
     xbox: bool,
@@ -535,7 +533,6 @@ impl App {
             revealed: None,
             rdp_monitor: None,
             rdp_crossing: None,
-            desk_trip: None,
             game: false,
             xbox: false,
             explorer: taskbar::main_bar(),
@@ -1041,16 +1038,16 @@ impl App {
             }
             Tick::DeskHold => {
                 win::release_wheel();
-                self.desk_trip = None;
+                self.shown.desk_label = None;
+                self.dirty |= topic::VIEW;
                 self.look_around();
             }
             Tick::DeskRefresh => {
                 if self.waiting(Tick::DeskHold) {
                     if self.st.desks.refresh_selection() {
                         self.dirty |= topic::APPS;
-                        self.continue_desks();
                     }
-                    self.after(Tick::DeskRefresh, if self.desk_trip.is_some() { 50 } else { 180 });
+                    self.after(Tick::DeskRefresh, 140);
                 }
             }
             Tick::Reveal => {
@@ -1693,7 +1690,6 @@ impl App {
             Msg::Desks(d) => {
                 self.st.desks = d;
                 self.dirty |= topic::APPS;
-                self.continue_desks();
             }
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
@@ -2596,14 +2592,15 @@ impl App {
             let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
             let side = Side::of(Scene {
                 away,
-                revealed: self.revealed == Some(id),
+                revealed: self.revealed == Some(id) || self.shown.desk_label == Some(id),
                 used: called || panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || s.card(&self.st).is_some() || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
                 news: pointed || shot || self.news(id, full),
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);
-                self.screens[n].step_aside(&self.st, self.motion, side, from);
+                let motion = if self.shown.desk_label == Some(id) { Motion { reduced: true, ..self.motion } } else { self.motion };
+                self.screens[n].step_aside(&self.st, motion, side, from);
                 self.dirty |= topic::CLOCK;
             }
             if pointed {

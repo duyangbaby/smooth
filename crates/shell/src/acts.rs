@@ -321,10 +321,18 @@ impl App {
                 wins::activate(h);
             }
             Act::ShowDesktop => self.show_desktop(),
-            Act::Desktop(n) if n == self.st.desks.shown => self.at_desks(desks::task_view),
             Act::Desktop(n) => {
-                let by = n as isize - self.st.desks.shown as isize;
-                self.at_desks(|| desks::go(by));
+                if self.st.desks.refresh_selection() {
+                    self.dirty |= topic::APPS;
+                }
+                if n == self.st.desks.shown {
+                    self.at_desks(desks::task_view);
+                } else {
+                    let by = n as isize - self.st.desks.shown as isize;
+                    self.at_desks(|| desks::go(by));
+                    self.after(Tick::DeskRefresh, 80);
+                    self.later(Tick::DeskHold, 600);
+                }
             }
             Act::NewDesktop => self.at_desks(desks::add),
             Act::CloseDesktop => self.at_desks(desks::close),

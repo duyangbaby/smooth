@@ -87,29 +87,21 @@ impl App {
     /// Does something with the virtual desktops, or says that Windows did not take it.
     fn at_desks(&mut self, done: impl FnOnce() -> bool) {
         self.close(false);
-        // Full-screen MSTSC can redirect even synthetic Windows shortcuts to the remote PC.
-        if !self.run.hands_off {
-            let front = wins::foreground();
-            let front_is_rdp = self.st.wins.iter().any(|w| w.hwnd == front && std::path::Path::new(&w.exe).file_name().is_some_and(|name| name.eq_ignore_ascii_case("mstsc.exe")));
-            if front_is_rdp {
-                let target = self
-                    .screens
-                    .iter()
-                    .find(|s| s.rdp)
-                    .or_else(|| {
-                        let (x, y) = self.pointer();
-                        let monitor = util::monitor_at(x, y);
-                        self.screens.iter().find(|s| s.m.id == monitor)
-                    })
-                    .or_else(|| self.screens.first());
-                if let Some(screen) = target {
-                    if !win::focus_for_desk(screen.input) {
-                        return;
-                    }
-                }
+        if self.run.hands_off {
+            return;
+        }
+        // After crossing a desktop, MSTSC can still own the foreground even when absent from the task list.
+        let front = wins::foreground();
+        let rdp = |path: &str| std::path::Path::new(path).file_name().is_some_and(|name| name.eq_ignore_ascii_case("mstsc.exe"));
+        let listed = self.st.wins.iter().any(|w| w.hwnd == front && rdp(&w.exe));
+        if listed || front != 0 && util::process_path(wins::pid(util::hwnd(front))).as_deref().is_some_and(rdp) {
+            let (x, y) = self.pointer();
+            let screen = self.screen(util::monitor_at(x, y)).or_else(|| self.screens.first());
+            if !screen.is_some_and(|s| win::focus_for_desk(s.input)) {
+                return;
             }
         }
-        if !self.run.hands_off && !done() {
+        if !done() {
             self.say(tr("Virtual desktops"), tr("That did not work"));
         }
     }

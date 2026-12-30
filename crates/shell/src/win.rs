@@ -12,7 +12,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::*;
 use windows::Win32::System::RemoteDesktop::*;
 use windows::Win32::System::SystemServices::{GUID_ACTIVE_POWERSCHEME, GUID_CONSOLE_DISPLAY_STATE, GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS, GUID_POWER_SAVING_STATUS};
-use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId, GetCurrentThreadStackLimits};
+use windows::Win32::System::Threading::{GetCurrentThreadId, GetCurrentThreadStackLimits};
 use windows::Win32::UI::Input::Ime::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Input::Pointer::GetPointerType;
@@ -683,35 +683,8 @@ pub fn focus_for_desk(h: isize) -> bool {
         if no_act {
             SetWindowLongW(hw, GWL_EXSTYLE, style & !(WS_EX_NOACTIVATE.0 as i32));
         }
-        let cur_tid = GetCurrentThreadId();
-        let mut ok = false;
-        for attempt in 0..3 {
-            let fg = GetForegroundWindow();
-            if fg == hw {
-                ok = true;
-                break;
-            }
-            let fg_tid = GetWindowThreadProcessId(fg, None);
-            let attached = fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, true).as_bool();
-            let _ = BringWindowToTop(hw);
-            smooth_platform::util::foreground(hw);
-            if GetForegroundWindow() != hw {
-                SwitchToThisWindow(hw, true);
-            }
-            if GetForegroundWindow() == hw {
-                let _ = SetFocus(Some(hw));
-                ok = true;
-            }
-            if attached {
-                let _ = AttachThreadInput(cur_tid, fg_tid, false);
-            }
-            if ok {
-                break;
-            }
-            if attempt < 2 {
-                std::thread::sleep(std::time::Duration::from_millis(15));
-            }
-        }
+        focus(h);
+        let ok = GetForegroundWindow() == hw;
         if no_act {
             SetWindowLongW(hw, GWL_EXSTYLE, style);
         }

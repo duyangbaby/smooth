@@ -631,6 +631,7 @@ fn read_limits(cfg: &Ai) -> Option<(Vec<Plan>, Found)> {
     let newest = t3.iter().map(|p| p.seen).max().unwrap_or(0);
     t3.retain(|p| p.seen > newest - 86400);
     let orca = orca_file().map(|f| if cfg.orca { orca(f) } else { vec![] });
+    let cockpit_plans = os::cockpit::database().map(cockpit).unwrap_or_default();
     let mut found = Found {
         codex_since,
         t3: files.map(|_| t3.len()),
@@ -643,6 +644,7 @@ fn read_limits(cfg: &Ai) -> Option<(Vec<Plan>, Found)> {
     };
     all.extend(t3);
     all.extend(orca.into_iter().flatten());
+    all.extend(cockpit_plans);
     for s in &cfg.sources {
         let own = match s.starts_with("https://") {
             true => usage::own(&fetched(s), s, os::util::now()),
@@ -699,6 +701,19 @@ type Dated = (std::time::SystemTime, PathBuf);
 fn orca_file() -> Option<Dated> {
     let f = PathBuf::from(std::env::var_os("APPDATA")?).join(r"orca\orca-usage-readings.json");
     Some((f.metadata().ok()?.modified().ok()?, f))
+}
+/// Cockpit Tools' quota database is append-only; only query it again when its file stamp changes.
+fn cockpit(db: PathBuf) -> Vec<Plan> {
+    static KEPT: Mutex<Option<((u64, std::time::SystemTime), PathBuf, Vec<Plan>)>> = Mutex::new(None);
+    let Some(stamp) = os::cockpit::stamp(&db) else { return vec![] };
+    let mut kept = KEPT.lock().unwrap();
+    match &*kept {
+        Some((of, path, plans)) if *of == stamp && *path == db => plans.clone(),
+        _ => {
+            let plans = os::cockpit::read(&db).unwrap_or_default();
+            kept.insert((stamp, db, plans)).2.clone()
+        }
+    }
 }
 /// It keeps many readings, so they are only gone through again when there are new ones.
 fn orca(f: Dated) -> Vec<Plan> {

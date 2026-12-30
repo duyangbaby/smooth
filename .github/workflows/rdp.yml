@@ -4,7 +4,7 @@ on:
   schedule:
     - cron: '23 2 * * 1'
   push:
-    branches: [rdp-bottom-edge]
+    branches: [main]
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ concurrency: smooth-rdp
 
 jobs:
   build:
-    if: github.repository == 'duyangbaby/smooth' && github.ref == 'refs/heads/rdp-bottom-edge'
+    if: github.repository == 'duyangbaby/smooth' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     outputs:
       upstream: ${{ steps.sync.outputs.upstream }}
@@ -66,4 +66,4 @@ jobs:
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git fetch --no-tags https://github.com/fursonek/smooth.git "$UPSTREAM"
           git merge --no-edit --no-ff FETCH_HEAD
-          git push origin HEAD:rdp-bottom-edge
+          git push origin HEAD:main

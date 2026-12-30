@@ -124,7 +124,7 @@ pub fn go(by: isize) -> bool {
         util::thread("desk", move || {
             for _ in 1..by.abs() {
                 // One after the other, so that Windows gets to see each of them.
-                std::thread::sleep(Duration::from_millis(30));
+                std::thread::sleep(Duration::from_millis(80));
                 step();
             }
         });

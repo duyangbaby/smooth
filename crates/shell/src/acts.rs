@@ -92,7 +92,17 @@ impl App {
             let front = wins::foreground();
             let front_is_rdp = self.st.wins.iter().any(|w| w.hwnd == front && std::path::Path::new(&w.exe).file_name().is_some_and(|name| name.eq_ignore_ascii_case("mstsc.exe")));
             if front_is_rdp {
-                if let Some(screen) = self.screens.iter().find(|s| s.rdp) {
+                let target = self
+                    .screens
+                    .iter()
+                    .find(|s| s.rdp)
+                    .or_else(|| {
+                        let (x, y) = self.pointer();
+                        let monitor = util::monitor_at(x, y);
+                        self.screens.iter().find(|s| s.m.id == monitor)
+                    })
+                    .or_else(|| self.screens.first());
+                if let Some(screen) = target {
                     if !win::focus_for_desk(screen.input) {
                         return;
                     }
@@ -329,9 +339,11 @@ impl App {
                     self.at_desks(desks::task_view);
                 } else {
                     let by = n as isize - self.st.desks.shown as isize;
+                    self.revealed = Some(at.monitor);
+                    self.later(Tick::DeskHold, 1500);
+                    self.after(Tick::DeskRefresh, 50);
+                    self.aside();
                     self.at_desks(|| desks::go(by));
-                    self.after(Tick::DeskRefresh, 80);
-                    self.later(Tick::DeskHold, 600);
                 }
             }
             Act::NewDesktop => self.at_desks(desks::add),

@@ -180,6 +180,7 @@ impl Side {
 
 #[derive(Default, Clone)]
 pub struct Shown {
+    pub desk_label: Option<isize>,
     pub panel: Option<Panel>,
     pub menu: Option<Panel>,
     pub tip: Option<Panel>,
@@ -733,7 +734,20 @@ impl Overlay {
             |p: &Option<Panel>, sheet: bool| p.clone().filter(|p| grown.is_none() && in_the_middle(&p.what) == sheet).map(|p| Panel { from: layout::anchored(&p.what, p.from, &places), ..p });
         let apps = places.iter().find(|i| i.0 == Island::Apps && st.cfg.bar.magnify).map(|i| i.1);
         let at_bar = st.cfg.switcher.place == SwitcherAt::Bar && panel.as_ref().is_some_and(|p| p.what == What::Switcher);
-        let rect_of = |p: &Panel| place_of(st, &sh, cx.ctx, p, apps);
+        // The desktop name shares the non-interactive tooltip layer, clear of the wheel strip.
+        let desk_label = shown.desk_label == Some(self.m.id) && shown.picker.is_none();
+        let tip = if desk_label {
+            Some(Panel { what: What::Tip(views::bar::desk_name(st, st.desks.shown)), monitor: self.m.id, from: Rect::default() })
+        } else {
+            tip
+        };
+        let rect_of = |p: &Panel| {
+            if desk_label && matches!(p.what, What::Tip(_)) {
+                layout::desk_label(st, cx.ctx, views::size(st, &sh, cx.ctx, &p.what))
+            } else {
+                place_of(st, &sh, cx.ctx, p, apps)
+            }
+        };
         // Start itself stays in the bar or the popover. Its folder gets the sheet above it.
         let mut sheet = floating(&panel, true);
         let mut folder_icon = None;
@@ -757,13 +771,13 @@ impl Overlay {
             // It opens to where one reads on.
             (&mut self.menu, menu, (st.rtl as u8 as f32, 0.0)),
             (&mut self.note, card, (0.5, 0.5)),
-            (&mut self.tip, tip, grow),
+            (&mut self.tip, tip, if desk_label { (0.5, 0.5) } else { grow }),
         ];
         for (slot, want, anchor) in slots {
             match (slot.as_mut(), want) {
                 (Some(s), Some(p)) => {
                     let r = rect_of(&p);
-                    let jump = matches!(p.what, What::Menu(_)) && s.what != p.what;
+                    let jump = matches!(p.what, What::Menu(_)) && s.what != p.what || desk_label && matches!(p.what, What::Tip(_));
                     // From one app to the next the pointer is waiting for the pictures.
                     let quick = s.what == p.what || matches!((&s.what, &p.what), (What::Windows(_), What::Windows(_)));
                     note(s.update(&cx, &p.what, r, dirty, if jump { None } else { motion.follow().filter(|_| quick).or(motion.panel()) }));

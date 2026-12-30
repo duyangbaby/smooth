@@ -239,6 +239,11 @@ pub fn corner(st: &State, ctx: Ctx, c: Corner, s: (f32, f32)) -> Rect {
     let x = if left { far(Edge::Left) } else { ctx.w - s.0 - far(Edge::Right) };
     rect(x, if top { far(Edge::Top) } else { ctx.h - s.1 - far(Edge::Bottom) }, s.0, s.1)
 }
+pub fn desk_label(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
+    // Leave room for the full-screen Remote Desktop connection bar.
+    let y = if st.cfg.bar.edge == Edge::Top { (strip(st) + GAP).max(48.0) } else { 48.0 };
+    within(ctx, rect(((ctx.w - s.0) / 2.0).round(), y, s.0, s.1))
+}
 pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)
 }
@@ -260,6 +265,16 @@ mod tests {
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
+    }
+    #[test]
+    fn desktop_name_stays_at_the_top_away_from_the_bar() {
+        let (ctx, mut st) = screen(1920.0, 1080.0);
+        for edge in [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right] {
+            st.cfg.bar.edge = edge;
+            let r = desk_label(&st, ctx, (127.0, 30.0));
+            assert!(on_screen(ctx, r) && (r.cx() - ctx.w / 2.0).abs() <= 0.5);
+            assert!(r.y < 100.0 && (edge != Edge::Top || r.y > strip(&st)));
+        }
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()

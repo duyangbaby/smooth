@@ -103,6 +103,7 @@ pub enum Tick {
     Drives,
     Reveal,
     DeskHold,
+    DeskLabel,
     DeskRefresh,
     /// A finger has rested long enough to mean the right button.
     Hold,
@@ -374,6 +375,7 @@ pub struct App {
     unpainted: u32,
     /// What the pill of an upright bar has said last, see `State::pill_news`.
     told: Option<String>,
+    last_desktop: String,
     pub tray_click: Option<(usize, Instant)>,
     pub tray_hover: tray::Hover,
     /// Apps being started, how many windows each had before, and how many hops are left.
@@ -551,6 +553,7 @@ impl App {
             failed: 0,
             unpainted: 0,
             told: None,
+            last_desktop: String::new(),
             tray_click: None,
             tray_hover: Default::default(),
             starting: vec![],
@@ -690,6 +693,9 @@ impl App {
             if self.dirty & topic::TRAY != 0 {
                 self.check_tray();
             }
+            if self.dirty & topic::APPS != 0 {
+                self.tell_desktop();
+            }
             self.tell();
             self.aside();
             let dirty = std::mem::take(&mut self.dirty);
@@ -711,6 +717,20 @@ impl App {
         // Scrolling paints on its own, without a refresh.
         self.fetch();
         self.timers.iter().map(|t| t.1).chain(next).min()
+    }
+
+    // Both the watcher and the short refresh timer can report a switch. Ignore startup and renames.
+    fn tell_desktop(&mut self) {
+        let Some(desk) = self.st.desks.all.get(self.st.desks.shown) else { return };
+        if desk.id.is_empty() || desk.id == self.last_desktop {
+            return;
+        }
+        let first = self.last_desktop.is_empty();
+        self.last_desktop.clone_from(&desk.id);
+        if !first {
+            self.shown.desk_label = Some(self.here());
+            self.later(Tick::DeskLabel, 1500);
+        }
     }
 
     /// The pill of an upright bar says in full what has just begun, before it goes on in short.
@@ -1041,6 +1061,10 @@ impl App {
             Tick::DeskHold => {
                 win::release_wheel();
                 self.look_around();
+            }
+            Tick::DeskLabel => {
+                self.shown.desk_label = None;
+                self.dirty |= topic::VIEW;
             }
             Tick::DeskRefresh => {
                 if self.waiting(Tick::DeskHold) {

@@ -341,6 +341,8 @@ pub struct App {
     reached: Vec<isize>,
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
+    rdp_monitor: Option<isize>,
+    pub rdp_crossing: Option<Instant>,
     pub game: bool,
     /// Windows is in Xbox mode, which has no place for a taskbar.
     xbox: bool,
@@ -527,6 +529,8 @@ impl App {
             covered: vec![],
             reached: vec![],
             revealed: None,
+            rdp_monitor: None,
+            rdp_crossing: None,
             game: false,
             xbox: false,
             explorer: taskbar::main_bar(),
@@ -2471,6 +2475,8 @@ impl App {
         // Start takes focus from the game. Keep checking the window it will return to.
         let front = if self.game && self.panel().is_some() && self.before != 0 && self.screens.iter().any(|s| s.input == foreground) { self.before } else { foreground };
         let mut covered: Vec<isize> = vec![];
+        self.rdp_monitor =
+            self.st.wins.iter().find(|w| w.hwnd == front && Path::new(&w.exe).file_name().is_some_and(|name| name.eq_ignore_ascii_case("mstsc.exe"))).and_then(|_| wins::fullscreen(front));
         let behind = wins::behind_desktop();
         let scaled = wins::scaled();
         self.reached.clear();
@@ -2482,6 +2488,7 @@ impl App {
             // What is in front on that screen decides, not only what has the keyboard.
             let top = in_sight(&self.st.wins, &behind).find(|w| w.monitor == s.m.id).map(|w| w.hwnd);
             if self.xbox
+                || self.rdp_monitor == Some(s.m.id)
                 || scaled.contains(&s.m.id)
                 || [Some(front).filter(|h| !behind.contains(h)), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id) && !wins::lies_over(h, s.input))
             {
@@ -2521,10 +2528,15 @@ impl App {
         }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
+            let remote = self.rdp_monitor == Some(m);
+            let near = self.screens.iter().any(|s| {
+                s.m.id == m
+                    && if remote { s.at_rdp_edge(self.pointer()) || self.near(s) || self.rdp_crossing.is_some_and(|until| Instant::now() < until) } else { !covered.contains(&m) && self.near(s) }
+            });
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
             if !near && !busy {
                 self.revealed = None;
+                self.rdp_crossing = None;
             } else {
                 self.after(Tick::Look, 400);
             }
@@ -2544,7 +2556,7 @@ impl App {
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
             let full = if self.game { taken(&self.covered, id) } else { self.covered.contains(&id) };
-            if self.screens[n].keep_off(&self.st, full) {
+            if self.screens[n].keep_off(&self.st, full, full && !self.game && self.rdp_monitor == Some(id)) {
                 self.dirty |= topic::CLOCK;
             }
             let s = &self.screens[n];

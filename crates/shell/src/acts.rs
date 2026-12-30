@@ -87,6 +87,13 @@ impl App {
     /// Does something with the virtual desktops, or says that Windows did not take it.
     fn at_desks(&mut self, done: impl FnOnce() -> bool) {
         self.close(false);
+        // Full-screen MSTSC can redirect even synthetic Windows shortcuts to the remote PC.
+        if let Some(screen) = self.screens.iter().find(|s| s.rdp && !self.run.hands_off) {
+            win::focus(screen.input);
+            if wins::foreground() != screen.input {
+                return;
+            }
+        }
         if !self.run.hands_off && !done() {
             self.say(tr("Virtual desktops"), tr("That did not work"));
         }

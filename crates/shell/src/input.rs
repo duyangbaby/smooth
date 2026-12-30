@@ -142,6 +142,11 @@ impl App {
                 // Automatic checks only pretend to have a pointer, so Windows says it is not here.
                 if matches!(self.grab, Grab::None) && !self.run.hands_off && !self.dropping {
                     if let Some(n) = self.index(h) {
+                        let screen = &self.screens[n];
+                        if screen.at_rdp_edge(self.last) {
+                            // Give the pointer time to travel from the bottom to the bar.
+                            self.rdp_crossing = Some(Instant::now() + Duration::from_millis(950));
+                        }
                         self.point(n, None);
                     }
                 }
@@ -165,6 +170,19 @@ impl App {
 
     /// The pointer moved on screen `n`; if the bar is away, see whether it is being called.
     fn at_the_edge(&mut self, n: usize) {
+        if self.screens[n].at_rdp_edge(self.last) {
+            let id = self.screens[n].m.id;
+            if self.revealed != Some(id) {
+                self.revealed = Some(id);
+                self.aside();
+                self.screens[n].raise();
+                self.after(Tick::Look, 250);
+            }
+            return;
+        }
+        if self.screens[n].rdp {
+            self.rdp_crossing = None;
+        }
         // What is full screen has the edge to itself: a video has buttons there, and in a game the
         // pointer goes anywhere without being seen.
         if self.screens[n].side == Side::Here || self.waiting(Tick::Reveal) || self.covered.contains(&self.screens[n].m.id) {
@@ -1107,7 +1125,12 @@ impl App {
     fn wheel(&mut self, h: isize, turn: win::Wheel, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].desktop_point(sx, sy);
-        let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
+        let hit = self.screens[n].hit(&self.st, x, y);
+        if self.screens[n].rdp && (self.screens[n].at_rdp_edge((sx, sy)) || matches!(hit, Some((Slot::Bar(_), _)))) {
+            let steps = self.steps.turn(turn.delta, turn.fine, Instant::now());
+            return self.next_desk(-steps as isize);
+        }
+        let Some((slot, place)) = hit else { return };
         if !self.modal_allows(slot) {
             return;
         }

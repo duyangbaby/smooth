@@ -269,6 +269,7 @@ pub struct Overlay {
     unseen: bool,
     /// Something is full screen here, and the edge belongs to it.
     kept_off: bool,
+    pub rdp: bool,
     /// Every click on this screen ends up with us.
     covers: bool,
     /// Pixels at the end of that edge which are left to the buttons of a window.
@@ -354,6 +355,7 @@ impl Overlay {
             alone: false,
             unseen: false,
             kept_off: covered,
+            rdp: false,
             covers: false,
             spared: 0,
             guest: 0,
@@ -1011,7 +1013,9 @@ impl Overlay {
         if self.covers {
             v.push((0, 0, self.m.w, self.m.h, 0));
         }
-        if self.side != Side::Here && !self.kept_off {
+        if self.rdp {
+            v.push((0, self.m.h - self.strip(), self.m.w, self.m.h, 0));
+        } else if self.side != Side::Here && !self.kept_off {
             // A thread at the edge brings the bar back.
             let r = strip_rect(&Monitor { x: 0, y: 0, ..self.m.clone() }, self.edge, self.strip());
             v.push(match self.edge {
@@ -1270,14 +1274,20 @@ impl Overlay {
         self.lift_up(self.show);
         self.lift_up(self.input);
     }
-    /// Leave the edge to what is full screen: neither the pointer nor clicks end up with us there.
-    /// Returns whether that is news.
-    pub fn keep_off(&mut self, st: &State, on: bool) -> bool {
+    pub fn at_rdp_edge(&self, (x, y): (i32, i32)) -> bool {
+        self.rdp && (self.m.x..self.m.x + self.m.w).contains(&x) && (self.m.h - self.strip()..self.m.h).contains(&(y - self.m.y))
+    }
+    /// Leave full-screen apps their edges, except for the bottom strip in Remote Desktop.
+    pub fn keep_off(&mut self, st: &State, on: bool, rdp: bool) -> bool {
         let news = std::mem::replace(&mut self.kept_off, on) != on;
-        if news {
+        let changed = std::mem::replace(&mut self.rdp, rdp) != rdp;
+        if news || changed {
             self.mask(st);
+            if rdp {
+                self.raise();
+            }
         }
-        news
+        news || changed
     }
     /// Take the clicks of the whole screen, or only those on what is there. At once, and not with the next picture: what
     /// lies below must never be out of reach for longer than there is something to close.
@@ -1495,7 +1505,7 @@ impl Overlay {
         if !self.out {
             self.lift_up(self.show);
         }
-        if self.side != Side::Gone || !self.kept_off {
+        if self.side != Side::Gone || !self.kept_off || self.rdp {
             self.lift_up(self.input);
         }
     }

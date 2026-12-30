@@ -345,6 +345,8 @@ pub struct App {
     pub revealed: Option<isize>,
     rdp_monitor: Option<isize>,
     pub rdp_crossing: Option<Instant>,
+    /// Desktop we sent a step from and the target of the entire wheel gesture.
+    pub desk_trip: Option<(usize, usize)>,
     pub game: bool,
     /// Windows is in Xbox mode, which has no place for a taskbar.
     xbox: bool,
@@ -533,6 +535,7 @@ impl App {
             revealed: None,
             rdp_monitor: None,
             rdp_crossing: None,
+            desk_trip: None,
             game: false,
             xbox: false,
             explorer: taskbar::main_bar(),
@@ -1036,17 +1039,18 @@ impl App {
                     self.close(false);
                 }
             }
-            Tick::DeskHold => self.look_around(),
+            Tick::DeskHold => {
+                win::release_wheel();
+                self.desk_trip = None;
+                self.look_around();
+            }
             Tick::DeskRefresh => {
                 if self.waiting(Tick::DeskHold) {
-                    // Explorer may place its desktop name above the bar after the switch animation.
-                    if let Some(screen) = self.screens.iter().find(|s| Some(s.m.id) == self.revealed) {
-                        screen.raise();
-                    }
                     if self.st.desks.refresh_selection() {
                         self.dirty |= topic::APPS;
+                        self.continue_desks();
                     }
-                    self.after(Tick::DeskRefresh, 140);
+                    self.after(Tick::DeskRefresh, if self.desk_trip.is_some() { 50 } else { 180 });
                 }
             }
             Tick::Reveal => {
@@ -1689,6 +1693,7 @@ impl App {
             Msg::Desks(d) => {
                 self.st.desks = d;
                 self.dirty |= topic::APPS;
+                self.continue_desks();
             }
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
@@ -3731,6 +3736,7 @@ impl App {
         self.quit = true;
     }
     fn leave(&mut self) {
+        win::release_wheel();
         self.end_peek();
         wins::let_banner();
         // From now on nobody is told that this copy is running, so another one can take its place.

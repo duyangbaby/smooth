@@ -56,6 +56,7 @@ pub enum Ev {
     /// The mouse was taken away in the middle of a drag.
     Lost,
     Wheel(isize, Wheel, i32, i32),
+    DeskWheel(Wheel),
     /// The first finger on a touch screen.
     Touch(isize, Touch, i32, i32),
     /// The keyboard on the screen came up over this part of the desktop (`left, top, right, bottom`), or went away.
@@ -144,6 +145,7 @@ thread_local! {
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static CALLED: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
+    static DESK_WHEEL: Cell<Option<(HHOOK, RECT)>> = const { Cell::new(None) };
     static IDS: Cell<[u32; 3]> = const { Cell::new([0; 3]) };
     /// Tells us about the keyboard on the screen while we want it there.
     static PANE: RefCell<Option<(IFrameworkInputPane, u32)>> = const { RefCell::new(None) };
@@ -152,6 +154,36 @@ thread_local! {
 pub const WAKE: u32 = WM_APP + 1;
 /// Callback of the reserved strips.
 pub const STRIP: u32 = WM_APP + 2;
+
+// The desktop animation and Explorer's desktop-name popup can both cover our input window.
+// Only intercept vertical notches in the bar strip for the remainder of this gesture.
+unsafe extern "system" fn desk_wheel(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe {
+        if code == HC_ACTION as i32 && w.0 as u32 == WM_MOUSEWHEEL {
+            if let Some((_, area)) = DESK_WHEEL.get() {
+                let event = &*(l.0 as *const MSLLHOOKSTRUCT);
+                if (area.left..area.right).contains(&event.pt.x) && (area.top..area.bottom).contains(&event.pt.y) {
+                    push(Ev::DeskWheel(Wheel::new((event.mouseData >> 16) as i16 as i32)));
+                    return LRESULT(1);
+                }
+            }
+        }
+        CallNextHookEx(None, code, w, l)
+    }
+}
+
+pub fn follow_wheel((left, top, right, bottom): (i32, i32, i32, i32)) {
+    let hook = DESK_WHEEL.get().map(|(h, _)| h).or_else(|| unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(desk_wheel), None, 0).ok() });
+    DESK_WHEEL.set(hook.map(|h| (h, RECT { left, top, right, bottom })));
+}
+
+pub fn release_wheel() {
+    if let Some((hook, _)) = DESK_WHEEL.take() {
+        unsafe {
+            let _ = UnhookWindowsHookEx(hook);
+        }
+    }
+}
 
 fn queue(q: &mut VecDeque<Ev>, e: Ev) {
     match (&e, q.back_mut()) {

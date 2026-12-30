@@ -31,6 +31,17 @@ impl Default for Desks {
     }
 }
 
+impl Desks {
+    /// Explorer can finish writing the selection after the window activation event.
+    pub fn refresh_selection(&mut self) -> bool {
+        let Some(bytes) = util::reg_bytes(HKEY_CURRENT_USER, PLACE, "CurrentVirtualDesktop") else { return false };
+        let Ok(id) = bytes.as_slice().try_into() else { return false };
+        let current = guid(id);
+        let Some(index) = self.all.iter().position(|desk| desk.id == current) else { return false };
+        std::mem::replace(&mut self.shown, index) != index
+    }
+}
+
 fn guid(b: &[u8; 16]) -> String {
     let (a, b, c, d) = (u32::from_le_bytes([b[0], b[1], b[2], b[3]]), u16::from_le_bytes([b[4], b[5]]), u16::from_le_bytes([b[6], b[7]]), &b[8..]);
     let hex = |b: &[u8]| b.iter().map(|b| format!("{b:02X}")).collect::<String>();

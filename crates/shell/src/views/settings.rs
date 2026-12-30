@@ -371,6 +371,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.floating_panels",
             "bar.hide",
             "bar.edge_glow",
+            "bar.fullscreen_edge",
             "bar.line",
             "bar.on_alert",
             "bar.reserve_space",
@@ -686,6 +687,7 @@ fn bar(l: &mut List) {
         l.toggle(tr("Keep space for the bar"), ends, cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true);
     }
     hiding_note(l, cfg.bar.hide);
+    l.toggle(tr("Over full screen"), tr("Touch the screen edge to bring it back"), cfg.bar.fullscreen_edge, |c| c.bar.fullscreen_edge ^= true);
     if cfg.bar.hide != Hide::Never || st.choice().iter().any(|d| cfg.bar.hide_on(&d.key) != Hide::Never) {
         l.toggle(tr("Glow at the screen edge"), "", cfg.bar.edge_glow, |c| c.bar.edge_glow ^= true);
         l.toggle(tr("Thin line while hidden"), tr("Shows where the bar comes out, and turns amber when a program wants you"), cfg.bar.line, |c| c.bar.line ^= true);

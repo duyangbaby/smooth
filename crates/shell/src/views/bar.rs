@@ -558,7 +558,7 @@ pub fn desk_name(st: &State, n: usize) -> String {
 fn desks(f: &mut Flow, st: &State) {
     let (c, edge) = (f.c, st.cfg.bar.edge);
     f.gap(8.0);
-    for (n, d) in st.desks.all.iter().enumerate() {
+    for n in 0..st.desks.all.len() {
         let on = n == st.desks.shown;
         let w = if st.cfg.bar.desktops == Desks::Numbers || on { 26.0 } else { 18.0 };
         f.add(w, |ui, r| {
@@ -569,8 +569,8 @@ fn desks(f: &mut Flow, st: &State) {
             s.tip = Some(name);
             if st.cfg.bar.desktops == Desks::Dots {
                 let (w, col) = if on { (20.0, c.accent) } else { (7.0, c.faint) };
-                // It keeps its identity, so it stretches when it becomes the one that is shown.
-                return ui.out.sprites.push(Sprite { key: format!("desk:{}", d.id), r: cell(r, edge, w, 7.0), draw: Drawn::Dot(col), badge: None, magnify: false });
+                // Paint the selection with the desktop row, even when the bar was hidden during the switch.
+                return ui.p.fill(cell(r, edge, w, 7.0), 3.5, col);
             }
             if on {
                 ui.p.fill(r.center(22.0, 22.0), 11.0, c.accent);

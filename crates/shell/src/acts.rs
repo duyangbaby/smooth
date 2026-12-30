@@ -103,6 +103,11 @@ impl App {
         let now = self.st.desks.shown as isize;
         let to = (now + by).clamp(0, self.st.desks.all.len() as isize - 1);
         if to != now {
+            let (x, y) = self.pointer();
+            self.revealed = Some(util::monitor_at(x, y));
+            self.cancel(Tick::Tip);
+            self.later(Tick::DeskHold, 1500);
+            self.after(Tick::DeskRefresh, 80);
             self.at_desks(|| desks::go(to - now));
         }
     }

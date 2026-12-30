@@ -143,7 +143,7 @@ impl App {
                 if matches!(self.grab, Grab::None) && !self.run.hands_off && !self.dropping {
                     if let Some(n) = self.index(h) {
                         let screen = &self.screens[n];
-                        if screen.at_rdp_edge(self.last) {
+                        if screen.at_rdp_edge(self.last) && screen.edge != smooth_core::config::Edge::Bottom {
                             // Give the pointer time to travel from the bottom to the bar.
                             self.rdp_crossing = Some(Instant::now() + Duration::from_millis(950));
                         }
@@ -170,7 +170,8 @@ impl App {
 
     /// The pointer moved on screen `n`; if the bar is away, see whether it is being called.
     fn at_the_edge(&mut self, n: usize) {
-        if self.screens[n].at_rdp_edge(self.last) {
+        let screen = &self.screens[n];
+        if screen.fullscreen_edge && (screen.at_rdp_edge(self.last) || self.at_edge(screen)) {
             let id = self.screens[n].m.id;
             if self.revealed != Some(id) {
                 self.revealed = Some(id);
@@ -592,6 +593,9 @@ impl App {
     }
     /// The pointer has rested on something long enough.
     pub fn show_tip(&mut self) {
+        if self.waiting(Tick::DeskHold) {
+            return;
+        }
         let Some((win, slot, Some(place))) = self.hover else { return };
         let Some(n) = self.index(win) else { return };
         if !matches!(self.grab, Grab::None) || self.shown.menu.is_some() {
@@ -1126,7 +1130,8 @@ impl App {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         let hit = self.screens[n].hit(&self.st, x, y);
-        if self.screens[n].rdp && (self.screens[n].at_rdp_edge((sx, sy)) || matches!(hit, Some((Slot::Bar(_), _)))) {
+        let screen = &self.screens[n];
+        if (screen.fullscreen_edge || self.waiting(Tick::DeskHold)) && (screen.at_rdp_edge((sx, sy)) || self.at_edge(screen) || matches!(hit, Some((Slot::Bar(_), _)))) {
             let steps = self.steps.turn(turn.delta, turn.fine, Instant::now());
             return self.next_desk(-steps as isize);
         }

@@ -487,6 +487,8 @@ pub struct Bar {
     pub hide: Hide,
     /// The edge lights up under the pointer that calls the bar.
     pub edge_glow: bool,
+    /// Allow the pointer to reveal the bar over a full-screen window.
+    pub fullscreen_edge: bool,
     /// A thin line stays at the edge while the bar is hidden.
     pub line: bool,
     /// It comes out while a program wants the user.
@@ -1141,6 +1143,7 @@ impl Default for Bar {
             floating_panels: false,
             hide: Hide::Never,
             edge_glow: true,
+            fullscreen_edge: true,
             line: false,
             on_alert: false,
             reserve_space: true,

@@ -102,6 +102,8 @@ pub enum Tick {
     /// What was plugged in has had time to get its letter.
     Drives,
     Reveal,
+    DeskHold,
+    DeskRefresh,
     /// A finger has rested long enough to mean the right button.
     Hold,
     /// Is the window on the pointer still wanted there?
@@ -1034,6 +1036,19 @@ impl App {
                     self.close(false);
                 }
             }
+            Tick::DeskHold => self.look_around(),
+            Tick::DeskRefresh => {
+                if self.waiting(Tick::DeskHold) {
+                    // Explorer may place its desktop name above the bar after the switch animation.
+                    if let Some(screen) = self.screens.iter().find(|s| Some(s.m.id) == self.revealed) {
+                        screen.raise();
+                    }
+                    if self.st.desks.refresh_selection() {
+                        self.dirty |= topic::APPS;
+                    }
+                    self.after(Tick::DeskRefresh, 140);
+                }
+            }
             Tick::Reveal => {
                 // A window may have come into the corner by now.
                 self.look_around();
@@ -1359,7 +1374,7 @@ impl App {
             self.activated();
             // Nothing of ours goes above what has just taken the whole screen: a game may lose it again over that.
             let full = wins::fullscreen(wins::foreground());
-            for s in self.screens.iter().filter(|s| full != Some(s.m.id)) {
+            for s in self.screens.iter().filter(|s| full != Some(s.m.id) || s.fullscreen_edge) {
                 // A tray app's own popup must be free to appear over Quick settings.
                 if !self.tray_menu.as_ref().is_some_and(|menu| menu.input == s.input) {
                     s.raise();
@@ -2528,11 +2543,9 @@ impl App {
         }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let remote = self.rdp_monitor == Some(m);
-            let near = self.screens.iter().any(|s| {
-                s.m.id == m
-                    && if remote { s.at_rdp_edge(self.pointer()) || self.near(s) || self.rdp_crossing.is_some_and(|until| Instant::now() < until) } else { !covered.contains(&m) && self.near(s) }
-            });
+            let allowed = !covered.contains(&m) || self.st.cfg.bar.fullscreen_edge;
+            let crossing = self.rdp_monitor == Some(m) && self.rdp_crossing.is_some_and(|until| Instant::now() < until);
+            let near = allowed && (self.waiting(Tick::DeskHold) || crossing || self.screens.iter().any(|s| s.m.id == m && (s.at_rdp_edge(self.pointer()) || self.near(s))));
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
             if !near && !busy {
                 self.revealed = None;
@@ -2556,7 +2569,7 @@ impl App {
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
             let full = if self.game { taken(&self.covered, id) } else { self.covered.contains(&id) };
-            if self.screens[n].keep_off(&self.st, full, full && !self.game && self.rdp_monitor == Some(id)) {
+            if self.screens[n].keep_off(&self.st, full, self.rdp_monitor == Some(id)) {
                 self.dirty |= topic::CLOCK;
             }
             let s = &self.screens[n];
@@ -2909,7 +2922,7 @@ impl App {
     fn leave_to_game(&self) {
         for s in &self.screens {
             let called = !self.soft && self.shown.panel.as_ref().is_some_and(|p| p.monitor == s.m.id);
-            s.vanish(self.game && !called && taken(&self.covered, s.m.id));
+            s.vanish(self.game && !self.st.cfg.bar.fullscreen_edge && !called && taken(&self.covered, s.m.id));
         }
     }
     /// Return the keyboard to whoever had it, if it is still with us.
@@ -3526,6 +3539,10 @@ impl App {
             if let Some(p) = open {
                 self.open(p.what, Some(p.monitor), None);
             }
+        }
+        if was.bar.fullscreen_edge != now.bar.fullscreen_edge {
+            self.leave_to_game();
+            self.look_around();
         }
         let g = |c: &Config| {
             let g = &c.general;

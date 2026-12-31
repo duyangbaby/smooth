@@ -702,9 +702,10 @@ fn orca_file() -> Option<Dated> {
     let f = PathBuf::from(std::env::var_os("APPDATA")?).join(r"orca\orca-usage-readings.json");
     Some((f.metadata().ok()?.modified().ok()?, f))
 }
+type CockpitCacheEntry = ((u64, std::time::SystemTime), PathBuf, Vec<Plan>);
 /// Cockpit Tools' quota database is append-only; only query it again when its file stamp changes.
 fn cockpit(db: PathBuf) -> Vec<Plan> {
-    static KEPT: Mutex<Option<((u64, std::time::SystemTime), PathBuf, Vec<Plan>)>> = Mutex::new(None);
+    static KEPT: Mutex<Option<CockpitCacheEntry>> = Mutex::new(None);
     let Some(stamp) = os::cockpit::stamp(&db) else { return vec![] };
     let mut kept = KEPT.lock().unwrap();
     match &*kept {

@@ -736,11 +736,7 @@ impl Overlay {
         let at_bar = st.cfg.switcher.place == SwitcherAt::Bar && panel.as_ref().is_some_and(|p| p.what == What::Switcher);
         // The desktop name shares the non-interactive tooltip layer, clear of the wheel strip.
         let desk_label = shown.desk_label == Some(self.m.id) && shown.picker.is_none();
-        let tip = if desk_label {
-            Some(Panel { what: What::Tip(views::bar::desk_name(st, st.desks.shown)), monitor: self.m.id, from: Rect::default() })
-        } else {
-            tip
-        };
+        let tip = if desk_label { Some(Panel { what: What::Tip(views::bar::desk_name(st, st.desks.shown)), monitor: self.m.id, from: Rect::default() }) } else { tip };
         let rect_of = |p: &Panel| {
             if desk_label && matches!(p.what, What::Tip(_)) {
                 layout::desk_label(st, cx.ctx, views::size(st, &sh, cx.ctx, &p.what))

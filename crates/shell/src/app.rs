@@ -265,7 +265,6 @@ pub struct App {
     pub gfx: Rc<Gfx>,
     pub st: State,
     pub motion: Motion,
-    pub genie: Option<crate::genie::Flight>,
     pub run: Run,
     pub link: Link,
     rx: Receiver<Msg>,
@@ -485,7 +484,6 @@ impl App {
             gfx,
             st,
             motion: Motion::default(),
-            genie: None,
             run,
             link,
             rx,
@@ -711,13 +709,6 @@ impl App {
         }
         let now = Instant::now();
         let mut next = None::<Instant>;
-        if let Some(flight) = self.genie.as_mut() {
-            if flight.advance(now) {
-                next = Some(now + Duration::from_millis(8));
-            } else {
-                self.genie = None;
-            }
-        }
         for s in &mut self.screens {
             if let Some(t) = s.tick(now) {
                 next = Some(next.map_or(t, |n| n.min(t)));
